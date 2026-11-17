@@ -194,6 +194,8 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
       uint64 pa = PTE2PA(*pte);
       kfree((void*)pa);
     }
+    uint64 pa = PTE2PA(*pte);
+    pagerefs[pa / PGSIZE] -= 1;
     *pte = 0;
   }
 }
@@ -306,6 +308,7 @@ uvmfree(pagetable_t pagetable, uint64 sz)
 // Given a parent process's page table, point
 // the child's page table at the same physical memory.
 // Set PTE_COW to PTE_W, then clear PTE_W, in both parent and child's entries.
+// Also, increment the refcount for that physical page.
 // returns 0 on success, -1 on failure.
 // frees any allocated pages on failure.
 int
@@ -331,6 +334,7 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
       uvmunmap(new, 0, i / PGSIZE, 1);
       return -1;
     }
+    pagerefs[pa / PGSIZE] += 1;
   }
 
   return 0;
