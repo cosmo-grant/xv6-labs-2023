@@ -37,6 +37,7 @@ void
 usertrap(void)
 {
   int which_dev = 0;
+  int should_kill = 0;
 
   if((r_sstatus() & SSTATUS_SPP) != 0)
     panic("usertrap: not from user mode");
@@ -82,18 +83,19 @@ usertrap(void)
     // kill the process if PTE_COW not set
     if((PTE_COW & PTE_FLAGS(*pte)) == 0){
       printf("usertrap(): store page fault on non-cow page\n");
-      setkilled(p);
+      goto maybe_kill;
     }
 
     // allocate a new frame, copy old to new, install the pte
     if ((new_frame = kalloc()) == 0) {
       printf("usertrap(): write to cow page but no free memory\n");
-      setkilled(p);  // TODO: fix killed flow
+      should_kill = 1;
+      goto maybe_kill;
     }
 
     old_frame = (void *)PTE2PA(*pte);
     memmove(new_frame, old_frame, PGSIZE);
-    uvmunmap(pt, va, 1, 0);  // TODO: free when last reference is gone
+    uvmunmap(pt, va, 1, 1);
     mappages(pt, va, PGSIZE, (uint64)new_frame, (PTE_FLAGS(*pte) & ~PTE_COW) | PTE_W);
 
   } else if((which_dev = devintr()) != 0){
@@ -101,8 +103,11 @@ usertrap(void)
   } else {
     printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
     printf("            sepc=%p stval=%p\n", r_sepc(), r_stval());
-    setkilled(p);
+    goto maybe_kill;
   }
+
+maybe_kill:
+  if(should_kill) setkilled(p);
 
   if(killed(p))
     exit(-1);
