@@ -73,6 +73,7 @@ usertrap(void)
     pte_t *pte;
     void *new_frame;
     void *old_frame;
+    int perms;
 
     // get the PTE for the faulting address
     va = r_stval();
@@ -81,26 +82,32 @@ usertrap(void)
     // kill the process if PTE_COW not set
     if((PTE_COW & PTE_FLAGS(*pte)) == 0){
       printf("usertrap(): store page fault on non-cow page\n");
+      should_kill = 1;
       goto maybe_kill;
     }
 
-    // allocate a new frame, copy old to new, install the pte
+    // allocate a new frame
     if ((new_frame = kalloc()) == 0) {
       printf("usertrap(): write to cow page but no free memory\n");
       should_kill = 1;
       goto maybe_kill;
     }
 
+    // copy old to new
     old_frame = (void *)PTE2PA(*pte);
     memmove(new_frame, old_frame, PGSIZE);
+
+    // replace the PTE
+    perms = (PTE_FLAGS(*pte) & ~PTE_COW) | PTE_W;
     uvmunmap(p->pagetable, PGROUNDDOWN(va), 1, 1);
-    mappages(p->pagetable, PGROUNDDOWN(va), PGSIZE, (uint64)new_frame, (PTE_FLAGS(*pte) & ~PTE_COW) | PTE_W);
+    mappages(p->pagetable, PGROUNDDOWN(va), PGSIZE, (uint64)new_frame, perms);
 
   } else if((which_dev = devintr()) != 0){
     // ok
   } else {
     printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
     printf("            sepc=%p stval=%p\n", r_sepc(), r_stval());
+    should_kill = 1;
     goto maybe_kill;
   }
 
