@@ -14,7 +14,7 @@ void freerange(void *pa_start, void *pa_end);
 extern char end[]; // first address after kernel.
                    // defined by kernel.ld.
 
-int pagerefs[32768]; // pagerefs[i] is number of processes which map to frame i
+int pagerefs[32768] = {0}; // pagerefs[i] is number of processes which map to frame i
 
 struct run {
   struct run *next;
