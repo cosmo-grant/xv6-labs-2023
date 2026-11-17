@@ -65,6 +65,37 @@ usertrap(void)
     intr_on();
 
     syscall();
+  } else if(r_scause() == 15) {
+    // store page fault
+
+    pagetable_t pt;
+    uint64 va;
+    pte_t *pte;
+    void *new_frame;
+    void *old_frame;
+
+    // get the PTE for the faulting address
+    pt = (uint64 *)r_satp();
+    va = r_stval();
+    pte = walk(pt, va, 0);
+
+    // kill the process if PTE_COW not set
+    if((PTE_COW & PTE_FLAGS(*pte)) == 0){
+      printf("usertrap(): store page fault on non-cow page\n");
+      setkilled(p);
+    }
+
+    // allocate a new frame, copy old to new, install the pte
+    if ((new_frame = kalloc()) == 0) {
+      printf("usertrap(): write to cow page but no free memory\n");
+      setkilled(p);  // TODO: fix killed flow
+    }
+
+    old_frame = (void *)PTE2PA(*pte);
+    memmove(new_frame, old_frame, PGSIZE);
+    uvmunmap(pt, va, 1, 0);  // TODO: free when last reference is gone
+    mappages(pt, va, PGSIZE, (uint64)new_frame, (PTE_FLAGS(*pte) & ~PTE_COW) | PTE_W);
+
   } else if((which_dev = devintr()) != 0){
     // ok
   } else {
