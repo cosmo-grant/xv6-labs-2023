@@ -361,16 +361,41 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 {
   uint64 n, va0, pa0;
   pte_t *pte;
+  void *new_frame;
+  void *old_frame;
+  int perms;
 
   while(len > 0){
     va0 = PGROUNDDOWN(dstva);
     if(va0 >= MAXVA)
       return -1;
+
     pte = walk(pagetable, va0, 0);
-    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0 ||
-       (*pte & PTE_W) == 0)
-      return -1;
     pa0 = PTE2PA(*pte);
+
+    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0 ||
+       ((*pte & PTE_W) == 0 && (*pte & PTE_COW) == 0))
+      return -1;
+
+    if ((*pte & PTE_COW) != 0) {
+      // allocate a new frame
+      if ((new_frame = kalloc()) == 0) {
+        printf("copyout(): write to cow page but no free memory\n");
+        return -1;
+      }
+
+      // copy old to new
+      old_frame = (void *)pa0;
+      memmove(new_frame, old_frame, PGSIZE);
+
+      // replace the PTE
+      perms = (PTE_FLAGS(*pte) & ~PTE_COW) | PTE_W;
+      uvmunmap(pagetable, va0, 1, 1);
+      mappages(pagetable, va0, PGSIZE, (uint64)new_frame, perms);
+
+      // update pte variable
+      pte = walk(pagetable, va0, 0);
+    }
     n = PGSIZE - (dstva - va0);
     if(n > len)
       n = len;
