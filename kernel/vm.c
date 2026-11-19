@@ -333,7 +333,7 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
       uvmunmap(new, 0, i / PGSIZE, 1);
       return -1;
     }
-    pagerefs[pa / PGSIZE] += 1;
+    pagerefs[(pa - KERNBASE) / PGSIZE] += 1;
   }
 
   return 0;

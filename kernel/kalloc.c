@@ -54,7 +54,7 @@ kfree(void *pa)
   if(((uint64)pa % PGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
 
-  if (--pagerefs[(uint64)pa / PGSIZE] > 0){
+  if (--pagerefs[((uint64)pa - KERNBASE) / PGSIZE] > 0){
     // Some process still maps this page.
     return;
   }
@@ -81,7 +81,7 @@ kalloc(void)
   r = kmem.freelist;
   if(r) {
     kmem.freelist = r->next;
-    pagerefs[(uint64)r / PGSIZE] = 1;
+    pagerefs[((uint64)r - KERNBASE) / PGSIZE] = 1;
   }
   release(&kmem.lock);
 
