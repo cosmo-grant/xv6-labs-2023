@@ -77,6 +77,11 @@ usertrap(void)
 
     // get the PTE for the faulting address
     va = r_stval();
+    if(va >= MAXVA){
+      should_kill = 1;
+      goto maybe_kill;
+    }
+
     pte = walk(p->pagetable, va, 0);
 
     // kill the process if PTE_COW not set
