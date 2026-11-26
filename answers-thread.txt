@@ -1,0 +1,83 @@
+```c
+static void 
+insert(int key, int value, struct entry **p, struct entry *n)
+{
+  struct entry *e = malloc(sizeof(struct entry));
+  e->key = key;
+  e->value = value;
+  e->next = n;
+  *p = e;
+}
+
+static 
+void put(int key, int value)
+{
+  int i = key % NBUCKET;
+
+  // is the key already present?
+  struct entry *e = 0;
+  for (e = table[i]; e != 0; e = e->next) {
+    if (e->key == key)
+      break;
+  }
+  if(e){
+    // update the existing key.
+    e->value = value;
+  } else {
+    // the new is new.
+    insert(key, value, &table[i], table[i]);
+  }
+
+}
+```
+
+Threads share an address space.
+So pointers in two threads may point at the same memory.
+Suppose t1 tries to insert a new key 1 with value 10,
+and t2 tries to insert a new key 6 with value 60.
+Both keys go in table[1].
+
+t1: iterates over the entries in table[1] and doesn't find key 1
+t2: iterates over the entries in table[1] and doesn't find key 6
+t1: insert(1, 10, &table[1], table[1])
+t2: insert(6, 60, &table[1], table[1])
+t1: allocates an entry e with key 1 and value 10 on the heap
+t2: allocates an entry e with key 6 and value 60 on the heap
+t1: *p = e  // make table[1] point at the (1, 10) entry
+t2: *p = e  // make table[1] point at the (6, 60) entry
+
+So the (1, 10) gets lost.
+
+Without lock, 1 thread:
+
+100000 puts, 6.023 seconds, 16603 puts/second
+0: 0 keys missing
+100000 gets, 5.999 seconds, 16669 gets/second
+
+With lock, 1 thread:
+
+100000 puts, 5.755 seconds, 17377 puts/second
+0: 0 keys missing
+100000 gets, 5.663 seconds, 17660 gets/second
+
+It got faster with the lock!
+That must be because less contention outweighed small lock overhead.
+
+With lock, 2 threads:
+
+100000 puts, 5.776 seconds, 17314 puts/second
+0: 0 keys missing
+1: 0 keys missing
+200000 gets, 5.663 seconds, 35319 gets/second
+
+Same performance on puts: 2 threads, but coarse-grained lock, so no parallel speedup.
+2x parallel speedup on gets (because no lock).
+
+With lock per bucket, 2 threads:
+
+100000 puts, 2.952 seconds, 33875 puts/second
+0: 0 keys missing
+1: 0 keys missing
+200000 gets, 5.286 seconds, 37839 gets/second
+
+~2x parallel speedup on puts now too :)
