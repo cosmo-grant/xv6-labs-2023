@@ -30,6 +30,31 @@ barrier()
   // Block until all threads have called barrier() and
   // then increment bstate.round.
   //
+  //
+  // The idea: serialize this function, via the mutex.
+  // The first n-1 threads sleep on cond.
+  // The last thread resets the barrier then wakes them all.
+
+  // printf("Acquiring mutex\n");
+  pthread_mutex_lock(&bstate.barrier_mutex);  // acquire the mutex
+  // printf("nthread: %d\n", bstate.nthread);
+  // printf("round: %d\n", bstate.round);
+  if(++bstate.nthread == nthread){
+    // printf("starting last thread branch\n");
+    // Last thread to hit the barrier.
+    bstate.round++;
+    bstate.nthread = 0;
+    // Release the lock, so this thread (if n=1) can acquire it on the next round, or (if n>1) waking threads can acquire it.
+    // Has to come before next? A thread won't wake until it can get the lock?
+    pthread_mutex_unlock(&bstate.barrier_mutex);
+    pthread_cond_broadcast(&bstate.barrier_cond);  // wake up every thread sleeping on cond
+    // printf("exiting last thread branch\n");
+  } else {
+    // printf("starting wait branch\n");
+    pthread_cond_wait(&bstate.barrier_cond, &bstate.barrier_mutex);  // go to sleep on cond, releasing mutex, acquiring on wake up
+    pthread_mutex_unlock(&bstate.barrier_mutex);
+    // printf("exiting wait branch\n");
+  }
   
 }
 
