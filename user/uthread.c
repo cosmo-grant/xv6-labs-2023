@@ -3,18 +3,39 @@
 #include "user/user.h"
 
 /* Possible states of a thread: */
-#define FREE        0x0
+#define FREE        0x0  // I think this means "done"
 #define RUNNING     0x1
 #define RUNNABLE    0x2
 
 #define STACK_SIZE  8192
 #define MAX_THREAD  4
 
+// Saved registers for thread switches, based on kernel/proc.h.
+struct context {
+  uint64 ra;
+  uint64 sp;
+
+  // callee-saved
+  uint64 s0;
+  uint64 s1;
+  uint64 s2;
+  uint64 s3;
+  uint64 s4;
+  uint64 s5;
+  uint64 s6;
+  uint64 s7;
+  uint64 s8;
+  uint64 s9;
+  uint64 s10;
+  uint64 s11;
+};
 
 struct thread {
-  char       stack[STACK_SIZE]; /* the thread's stack */
-  int        state;             /* FREE, RUNNING, RUNNABLE */
+  struct context  context;
+  char            stack[STACK_SIZE]; /* the thread's stack */
+  int             state;             /* FREE, RUNNING, RUNNABLE */
 };
+
 struct thread all_thread[MAX_THREAD];
 struct thread *current_thread;
 extern void thread_switch(uint64, uint64);
@@ -60,8 +81,10 @@ thread_schedule(void)
      * Invoke thread_switch to switch from t to next_thread:
      * thread_switch(??, ??);
      */
+    thread_switch((uint64)t, (uint64)next_thread);
   } else
     next_thread = 0;
+
 }
 
 void 
@@ -69,11 +92,13 @@ thread_create(void (*func)())
 {
   struct thread *t;
 
+  // Get the first FREE thread, and mark it RUNNABLE.
   for (t = all_thread; t < all_thread + MAX_THREAD; t++) {
     if (t->state == FREE) break;
   }
   t->state = RUNNABLE;
-  // YOUR CODE HERE
+  t->context.ra = (uint64)func;
+  t->context.sp = (uint64)(t->stack + (STACK_SIZE));
 }
 
 void 
@@ -98,7 +123,7 @@ thread_a(void)
   for (i = 0; i < 100; i++) {
     printf("thread_a %d\n", i);
     a_n += 1;
-    thread_yield();
+    thread_yield();  // save state, then swtich to another runnable thread
   }
   printf("thread_a: exit after %d\n", a_n);
 
