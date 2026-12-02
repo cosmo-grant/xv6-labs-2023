@@ -13,7 +13,7 @@ static struct tx_desc tx_ring[TX_RING_SIZE] __attribute__((aligned(16)));
 static struct mbuf *tx_mbufs[TX_RING_SIZE];
 
 #define RX_RING_SIZE 16
-static struct rx_desc rx_ring[RX_RING_SIZE] __attribute__((aligned(16)));
+static struct rx_desc rx_ring[RX_RING_SIZE] __attribute__((aligned(16))); // RAM addresses where E1000 can write received packets
 static struct mbuf *rx_mbufs[RX_RING_SIZE];
 
 // remember where the e1000's registers live.
@@ -103,6 +103,16 @@ e1000_transmit(struct mbuf *m)
   // a pointer so that it can be freed after sending.
   //
   
+  printf("e1000_transmit\n");
+  printf("E1000_TDT: %d\n", regs[E1000_TDT]);
+  int next_packet_index = regs[E1000_TDT];
+
+  if (tx_ring[next_packet_index].status != E1000_TXD_STAT_DD) {
+    panic("e1000_transmit: previous transmission is still being processed\n");
+  }
+
+  // Free the last mbuf (f any) that was transmitted from this descriptor.
+  mbuffree()
   return 0;
 }
 
@@ -115,6 +125,7 @@ e1000_recv(void)
   // Check for packets that have arrived from the e1000
   // Create and deliver an mbuf for each packet (using net_rx()).
   //
+  printf("e1000_recv\n");
 }
 
 void
