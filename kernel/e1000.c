@@ -52,6 +52,7 @@ e1000_init(uint32 *xregs)
   regs[E1000_TDH] = regs[E1000_TDT] = 0;
   
   // [E1000 14.4] Receive initialization
+  // Allocate 16 singleton mbuf nodes.
   memset(rx_ring, 0, sizeof(rx_ring));
   for (i = 0; i < RX_RING_SIZE; i++) {
     rx_mbufs[i] = mbufalloc(0);
@@ -111,8 +112,23 @@ e1000_transmit(struct mbuf *m)
     panic("e1000_transmit: previous transmission is still being processed\n");
   }
 
-  // Free the last mbuf (f any) that was transmitted from this descriptor.
-  mbuffree()
+  // Free the last mbuf pointed at by this descriptor.
+  printf("addr: %p\n", tx_ring[next_packet_index].addr);
+  printf("rounded down addr: %p\n", (struct mbuf *)PGROUNDDOWN(tx_ring[next_packet_index].addr));
+
+  uint64 addr = tx_ring[next_packet_index].addr;
+  if(addr){
+    // descriptor points at an old mbuf
+    mbuffree((struct mbuf *)PGROUNDDOWN(addr));
+  }
+
+  // Fill in descriptor.
+  tx_ring[next_packet_index].addr = (uint64)m->head;
+  tx_ring[next_packet_index].length = m->len;
+  tx_ring[next_packet_index].cmd = (E1000_TXD_CMD_EOP | E1000_TXD_CMD_RS);
+
+  regs[E1000_TDT] = (regs[E1000_TDT] + 1) % TX_RING_SIZE;
+
   return 0;
 }
 
