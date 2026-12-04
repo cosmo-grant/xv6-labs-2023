@@ -19,8 +19,7 @@ static struct mbuf *rx_mbufs[RX_RING_SIZE];
 // remember where the e1000's registers live.
 static volatile uint32 *regs;
 
-struct spinlock e1000_rx_lock;
-struct spinlock e1000_tx_lock;
+struct spinlock e1000_lock;
 
 // called by pci_init().
 // xregs is the memory address at which the
@@ -30,8 +29,7 @@ e1000_init(uint32 *xregs)
 {
   int i;
 
-  initlock(&e1000_rx_lock, "e1000_rx");
-  initlock(&e1000_tx_lock, "e1000_tx");
+  initlock(&e1000_lock, "e1000");
 
   regs = xregs;
 
@@ -107,7 +105,7 @@ e1000_transmit(struct mbuf *m)
   //
   
   printf("e1000_transmit: before acquire\n");
-  acquire(&e1000_tx_lock);
+  acquire(&e1000_lock);
   printf("e1000_transmit: after acquire\n");
   // printf("E1000_TDT: %d\n", regs[E1000_TDT]);
   int next_packet_index = regs[E1000_TDT];
@@ -115,7 +113,7 @@ e1000_transmit(struct mbuf *m)
   if (tx_ring[next_packet_index].status != E1000_TXD_STAT_DD) {
     // Previous transmission is still being processed.
     // TODO: Maybe other failure cases we should check???
-    release(&e1000_tx_lock);
+    release(&e1000_lock);
     return -1;
   }
 
@@ -137,7 +135,7 @@ e1000_transmit(struct mbuf *m)
   regs[E1000_TDT] = (regs[E1000_TDT] + 1) % TX_RING_SIZE;
 
   printf("e1000_transmit: before release\n");
-  release(&e1000_tx_lock);
+  release(&e1000_lock);
   printf("e1000_transmit: after release\n");
   return 0;
 }
@@ -152,7 +150,7 @@ e1000_recv(void)
   // Create and deliver an mbuf for each packet (using net_rx()).
   //
   printf("e1000_recv: before acquire\n");
-  acquire(&e1000_rx_lock);
+  acquire(&e1000_lock);
   printf("e1000_recv: after acquire\n");
 
   int next_packet_index = (regs[E1000_RDT] + 1) % RX_RING_SIZE;
@@ -160,14 +158,16 @@ e1000_recv(void)
   if(!(rx_ring[next_packet_index].status & E1000_RXD_STAT_DD)) {
     // TODO: why does this never run?
     // what ensures recv is only called when there's a waiting packet?
-    release(&e1000_rx_lock);
+    release(&e1000_lock);
     printf("e1000_recv: no waiting received packet\n");
     return;
   }
 
   struct mbuf *m = (void *)PGROUNDDOWN(rx_ring[next_packet_index].addr);
   m->len = rx_ring[next_packet_index].length;
+  release(&e1000_lock);
   net_rx(m);
+  acquire(&e1000_lock);
 
   struct mbuf *new_m = mbufalloc(0);
   rx_ring[next_packet_index].addr = (uint64)new_m->head;
@@ -175,7 +175,7 @@ e1000_recv(void)
 
   regs[E1000_RDT] = next_packet_index;
   printf("e1000_recv: before release\n");
-  release(&e1000_rx_lock);
+  release(&e1000_lock);
   printf("e1000_recv: after release\n");
 }
 
