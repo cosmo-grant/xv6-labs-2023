@@ -155,25 +155,26 @@ e1000_recv(void)
   acquire(&e1000_rx_lock);
   printf("e1000_recv: after acquire\n");
 
-  int next_packet_index = (regs[E1000_RDT] + 1) % RX_RING_SIZE;
+  // Iterate over the ring, breaking when no waiting packet.
+  for(;;){
+    int next_packet_index = (regs[E1000_RDT] + 1) % RX_RING_SIZE;
 
-  if(!(rx_ring[next_packet_index].status & E1000_RXD_STAT_DD)) {
-    // TODO: why does this never run?
-    // what ensures recv is only called when there's a waiting packet?
-    release(&e1000_rx_lock);
-    printf("e1000_recv: no waiting received packet\n");
-    return;
+    if(!(rx_ring[next_packet_index].status & E1000_RXD_STAT_DD)) {
+      printf("e1000_recv: no waiting received packet\n");
+      break;
+    }
+
+    struct mbuf *m = (void *)PGROUNDDOWN(rx_ring[next_packet_index].addr);
+    m->len = rx_ring[next_packet_index].length;
+    net_rx(m);
+
+    struct mbuf *new_m = mbufalloc(0);
+    rx_ring[next_packet_index].addr = (uint64)new_m->head;
+    rx_ring[next_packet_index].status = 0; 
+
+    regs[E1000_RDT] = next_packet_index;
   }
 
-  struct mbuf *m = (void *)PGROUNDDOWN(rx_ring[next_packet_index].addr);
-  m->len = rx_ring[next_packet_index].length;
-  net_rx(m);
-
-  struct mbuf *new_m = mbufalloc(0);
-  rx_ring[next_packet_index].addr = (uint64)new_m->head;
-  rx_ring[next_packet_index].status = 0; 
-
-  regs[E1000_RDT] = next_packet_index;
   printf("e1000_recv: before release\n");
   release(&e1000_rx_lock);
   printf("e1000_recv: after release\n");
