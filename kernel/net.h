@@ -7,6 +7,13 @@
 
 struct mbuf {
   struct mbuf  *next; // the next mbuf in the chain
+  /*
+   * As I understand it:
+   * The linking is not used at all at the driver level.
+   * It's used at the socket level, deeper in the kernel, in mbufq, to stitch together a sequence of packets destined for a particular socket.
+   * At the driver level, packets wait in the ring, and we drop a packet if the ring is full when it arrives.
+   * At the socket level, a socket might have a linked list of mbufs waiting for it to read.
+  */
   char         *head; // the current start position of the buffer
   unsigned int len;   // the length of the buffer
   char         buf[MBUF_SIZE]; // the backing store
