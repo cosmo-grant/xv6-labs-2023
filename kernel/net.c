@@ -163,6 +163,7 @@ in_cksum(const unsigned char *addr, int len)
 static void
 net_tx_eth(struct mbuf *m, uint16 ethtype)
 {
+  printf("transmitting eth\n");
   struct eth *ethhdr;
 
   ethhdr = mbufpushhdr(m, *ethhdr);
@@ -181,6 +182,7 @@ net_tx_eth(struct mbuf *m, uint16 ethtype)
 static void
 net_tx_ip(struct mbuf *m, uint8 proto, uint32 dip)
 {
+  printf("transmitting ip\n");
   struct ip *iphdr;
 
   // push the IP header
@@ -203,6 +205,7 @@ void
 net_tx_udp(struct mbuf *m, uint32 dip,
            uint16 sport, uint16 dport)
 {
+  printf("transmitting udp\n");
   struct udp *udphdr;
 
   // put the UDP header
@@ -220,6 +223,7 @@ net_tx_udp(struct mbuf *m, uint32 dip,
 static int
 net_tx_arp(uint16 op, uint8 dmac[ETHADDR_LEN], uint32 dip)
 {
+  printf("transmitting arp\n");
   struct mbuf *m;
   struct arp *arphdr;
 
@@ -250,6 +254,7 @@ net_tx_arp(uint16 op, uint8 dmac[ETHADDR_LEN], uint32 dip)
 static void
 net_rx_arp(struct mbuf *m)
 {
+  printf("receiving arp\n");
   struct arp *arphdr;
   uint8 smac[ETHADDR_LEN];
   uint32 sip, tip;
@@ -285,6 +290,7 @@ done:
 static void
 net_rx_udp(struct mbuf *m, uint16 len, struct ip *iphdr)
 {
+  printf("receiving udp\n");
   struct udp *udphdr;
   uint32 sip;
   uint16 sport, dport;
@@ -320,6 +326,7 @@ fail:
 static void
 net_rx_ip(struct mbuf *m)
 {
+  printf("receiving ip\n");
   struct ip *iphdr;
   uint16 len;
 
@@ -355,6 +362,7 @@ fail:
 // networking stack
 void net_rx(struct mbuf *m)
 {
+  printf("net_rx\n");
   struct eth *ethhdr;
   uint16 type;
 
