@@ -106,9 +106,9 @@ e1000_transmit(struct mbuf *m)
   // a pointer so that it can be freed after sending.
   //
   
-  printf("e1000_transmit: before acquire\n");
+  // printf("e1000_transmit: before acquire\n");
   acquire(&e1000_tx_lock);
-  printf("e1000_transmit: after acquire\n");
+  // printf("e1000_transmit: after acquire\n");
   // printf("E1000_TDT: %d\n", regs[E1000_TDT]);
   int next_packet_index = regs[E1000_TDT];
 
@@ -136,9 +136,9 @@ e1000_transmit(struct mbuf *m)
 
   regs[E1000_TDT] = (regs[E1000_TDT] + 1) % TX_RING_SIZE;
 
-  printf("e1000_transmit: before release\n");
+  // printf("e1000_transmit: before release\n");
   release(&e1000_tx_lock);
-  printf("e1000_transmit: after release\n");
+  // printf("e1000_transmit: after release\n");
   return 0;
 }
 
@@ -151,16 +151,16 @@ e1000_recv(void)
   // Check for packets that have arrived from the e1000
   // Create and deliver an mbuf for each packet (using net_rx()).
   //
-  printf("e1000_recv: before acquire\n");
+  // printf("e1000_recv: before acquire\n");
   acquire(&e1000_rx_lock);
-  printf("e1000_recv: after acquire\n");
+  // printf("e1000_recv: after acquire\n");
 
   // Iterate over the ring, breaking when no waiting packet.
   for(;;){
     int next_packet_index = (regs[E1000_RDT] + 1) % RX_RING_SIZE;
 
     if(!(rx_ring[next_packet_index].status & E1000_RXD_STAT_DD)) {
-      printf("e1000_recv: no waiting received packet\n");
+      // printf("e1000_recv: no waiting received packet\n");
       break;
     }
 
@@ -175,9 +175,9 @@ e1000_recv(void)
     regs[E1000_RDT] = next_packet_index;
   }
 
-  printf("e1000_recv: before release\n");
+  // printf("e1000_recv: before release\n");
   release(&e1000_rx_lock);
-  printf("e1000_recv: after release\n");
+  // printf("e1000_recv: after release\n");
 }
 
 void
