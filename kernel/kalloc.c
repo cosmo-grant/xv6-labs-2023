@@ -69,10 +69,10 @@ kfree(void *pa)
   push_off();
   id = cpuid();
   
-  acquire(&kmems[id].lock);
+  // acquire(&kmems[id].lock);
   r->next = kmems[id].freelist;
   kmems[id].freelist = r;
-  release(&kmems[id].lock);
+  // release(&kmems[id].lock);
   pop_off();
 }
 
@@ -92,16 +92,16 @@ kalloc(void)
   // Steal a page, preferring to "steal" from your own CPU.
   for(int i=0; i<NCPU; i++){
     current_idx = (id + i) % NCPU;
-    acquire(&kmems[current_idx].lock);
+    // acquire(&kmems[current_idx].lock);
     r = kmems[current_idx].freelist;
     if(r){
       // if(current_idx != id) printf("%d is stealing a page from %d!\n", id, current_idx);
       kmems[current_idx].freelist = r->next;
-      release(&kmems[current_idx].lock);
+      // release(&kmems[current_idx].lock);
       break;
     }
       
-    release(&kmems[current_idx].lock);
+    // release(&kmems[current_idx].lock);
   }
 
   pop_off();
