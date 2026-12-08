@@ -66,13 +66,14 @@ kfree(void *pa)
 
   r = (struct run*)pa;
 
-  // TODO: probably need to disable interrupts, and enable again... sometime???
+  push_off();
   id = cpuid();
   
   acquire(&kmems[id].lock);
   r->next = kmems[id].freelist;
   kmems[id].freelist = r;
   release(&kmems[id].lock);
+  pop_off();
 }
 
 // Allocate one 4096-byte page of physical memory.
@@ -83,15 +84,26 @@ kalloc(void)
 {
   struct run *r;
   int id;
+  int current_idx;
 
-  // TODO: probably need to disable interrupts, and enable again... sometime???
+  push_off();
   id = cpuid();
 
-  acquire(&kmems[id].lock);
-  r = kmems[id].freelist;
-  if(r)
-    kmems[id].freelist = r->next;
-  release(&kmems[id].lock);
+  // Steal a page, preferring to "steal" from your own CPU.
+  for(int i=0; i<NCPU; i++){
+    current_idx = (id + i) % NCPU;
+    acquire(&kmems[current_idx].lock);
+    r = kmems[current_idx].freelist;
+    if(r){
+      kmems[current_idx].freelist = r->next;
+      release(&kmems[current_idx].lock);
+      break;
+    }
+      
+    release(&kmems[current_idx].lock);
+  }
+
+  pop_off();
 
   if(r)
     memset((char*)r, 5, PGSIZE); // fill with junk
