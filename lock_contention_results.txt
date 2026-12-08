@@ -1,0 +1,56 @@
+AFTER
+
+$ kalloctest
+start test1
+test1 results:
+--- lock kmem/bcache stats
+lock: kmem-0: #test-and-set 0 #acquire() 39757
+lock: kmem-1: #test-and-set 0 #acquire() 195721
+lock: kmem-2: #test-and-set 0 #acquire() 197639
+lock: kmem-3: #test-and-set 0 #acquire() 65
+lock: kmem-4: #test-and-set 0 #acquire() 65
+lock: kmem-5: #test-and-set 0 #acquire() 65
+lock: kmem-6: #test-and-set 0 #acquire() 65
+lock: kmem-7: #test-and-set 0 #acquire() 65
+lock: bcache: #test-and-set 0 #acquire() 1272
+--- top 5 contended locks:
+lock: virtio_disk: #test-and-set 117595 #acquire() 144
+lock: proc: #test-and-set 101207 #acquire() 982634
+lock: proc: #test-and-set 94718 #acquire() 982631
+lock: proc: #test-and-set 62154 #acquire() 582006
+lock: proc: #test-and-set 58098 #acquire() 582533
+tot= 0
+test1 OK
+start test2
+total free number of pages: 32493 (out of 32768)
+.....
+test2 OK
+start test3
+child done 1
+child done 100000
+test3 OK
+
+BEFORE
+
+$ kalloctest
+start test1
+test1 results:
+--- lock kmem/bcache stats
+lock: kmem: #test-and-set 43992 #acquire() 433032
+lock: bcache: #test-and-set 0 #acquire() 1278
+--- top 5 contended locks:
+lock: virtio_disk: #test-and-set 116365 #acquire() 156
+lock: proc: #test-and-set 72307 #acquire() 685624
+lock: proc: #test-and-set 53372 #acquire() 685622
+lock: kmem: #test-and-set 43992 #acquire() 433032
+lock: proc: #test-and-set 30994 #acquire() 285477
+tot= 43992
+test1 FAIL
+start test2
+total free number of pages: 32495 (out of 32768)
+.....
+test2 OK
+start test3
+child done 1
+child done 100000
+test3 OK
