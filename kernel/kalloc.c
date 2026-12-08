@@ -95,6 +95,7 @@ kalloc(void)
     acquire(&kmems[current_idx].lock);
     r = kmems[current_idx].freelist;
     if(r){
+      // if(current_idx != id) printf("%d is stealing a page from %d!\n", id, current_idx);
       kmems[current_idx].freelist = r->next;
       release(&kmems[current_idx].lock);
       break;
