@@ -26,18 +26,18 @@
 #define NUM_BUCKETS 13
 
 struct {
-  struct spinlock lock;
+  struct spinlock reclaimlock;
   struct buf buf[NBUF];
   // TODO: when/why is using prime-many buckets helpful?
-  struct spinlock locks[NUM_BUCKETS];
+  struct spinlock blocklocks[NUM_BUCKETS];
 } bcache;
 
 void
 binit(void)
 {
-  initlock(&bcache.lock, "bcache");
+  initlock(&bcache.reclaimlock, "bcache");
   for(int i=0;i<NUM_BUCKETS;i++){
-    initlock(&bcache.locks[i], "bcache.bucket");
+    initlock(&bcache.blocklocks[i], "bcache.bucket");
   }
 
   for(int i=0; i<NBUF; i++){
@@ -54,37 +54,44 @@ static struct buf*
 bget(uint dev, uint blockno)
 {
   struct buf *b;
+  int old_blockno;
 
-  acquire(&bcache.locks[blockno % 13]);
+  acquire(&bcache.blocklocks[blockno % 13]);
 
   // Is the block already cached?
+  // RACE: buffer b has refcount 0 for blockno 1
   for(int i=0; i<NBUF; i++){
     b = &bcache.buf[i];
     if(b->dev == dev && b->blockno == blockno){
+      // RACE: P2 is here, has blocklock1, preparing to claim b for block1
       b->refcnt++;
-      release(&bcache.locks[blockno % 13]);
+      release(&bcache.blocklocks[blockno % 13]);
       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
       return b;
     }
   }
 
-  acquire(&bcache.lock);
-  for(int i=0; i<NBUF; i++){
+  acquire(&bcache.reclaimlock);
+  for(int i=0; i<NBUF; i++){  // TODO: could do a few extra rounds in case of pathological scheduling
     b = &bcache.buf[i];
-    // TODO: need to acquire another lock somewhere around here b->blockno
-    if(b->refcnt == 0) {
+    old_blockno = b->blockno;
+    acquire(&bcache.blocklocks[old_blockno % 13]);
+    if (b->blockno == old_blockno && b->refcnt == 0) {
+      // RACE: P1 is here, has reclaimlock and blocklock0, preparing to grab this buffer for block0
       b->dev = dev;
       b->blockno = blockno;
       b->valid = 0;
       b->refcnt = 1;
-      release(&bcache.lock);
-      release(&bcache.locks[blockno % 13]);
+      release(&bcache.blocklocks[old_blockno % 13]);
+      release(&bcache.reclaimlock);
+      release(&bcache.blocklocks[blockno % 13]);
       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
       return b;
     }
+    release(&bcache.blocklocks[old_blockno % 13]);
   }
-  release(&bcache.lock);
-  release(&bcache.locks[blockno % 13]);
+  release(&bcache.reclaimlock);
+  release(&bcache.blocklocks[blockno % 13]);
   panic("bget: no buffers");
 }
 
@@ -120,23 +127,23 @@ brelse(struct buf *b)
 
   releasesleep(&b->lock);
 
-  acquire(&bcache.locks[b->blockno % NUM_BUCKETS]);
+  acquire(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
   b->refcnt--;
-  release(&bcache.locks[b->blockno % NUM_BUCKETS]);
+  release(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
 }
 
 void
 bpin(struct buf *b) {
-  acquire(&bcache.locks[b->blockno % NUM_BUCKETS]);
+  acquire(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
   b->refcnt++;
-  release(&bcache.locks[b->blockno % NUM_BUCKETS]);
+  release(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
 }
 
 void
 bunpin(struct buf *b) {
-  acquire(&bcache.locks[b->blockno % NUM_BUCKETS]);
+  acquire(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
   b->refcnt--;
-  release(&bcache.locks[b->blockno % NUM_BUCKETS]);
+  release(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
 }
 
 
