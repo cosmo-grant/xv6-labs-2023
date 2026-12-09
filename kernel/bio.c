@@ -71,10 +71,12 @@ bget(uint dev, uint blockno)
     }
   }
 
+  release(&bcache.blocklocks[blockno % 13]);
   // Deadlock:
   //   A has blocklock 0, and wants reclaimlock.
   //   B has blocklock 1 and reclaimlock, wants blocklock 0.
   acquire(&bcache.reclaimlock);
+  acquire(&bcache.blocklocks[blockno % 13]);
   for(int i=0; i<NBUF; i++){  // TODO: could do a few extra rounds in case of pathological scheduling
     b = &bcache.buf[i];
     old_blockno = b->blockno;
