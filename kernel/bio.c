@@ -26,7 +26,6 @@
 #define NUM_BUCKETS 13
 
 struct {
-  struct spinlock reclaimlock;
   struct buf buf[NBUF];
   // TODO: when/why is using prime-many buckets helpful?
   struct spinlock blocklocks[NUM_BUCKETS];
@@ -35,7 +34,6 @@ struct {
 void
 binit(void)
 {
-  initlock(&bcache.reclaimlock, "bcache");
   for(int i=0;i<NUM_BUCKETS;i++){
     initlock(&bcache.blocklocks[i], "bcache.bucket");
   }
@@ -71,10 +69,11 @@ bget(uint dev, uint blockno)
     }
   }
 
+
+
   // Deadlock:
   //   A has blocklock 0, and wants reclaimlock.
   //   B has blocklock 1 and reclaimlock, wants blocklock 0.
-  acquire(&bcache.reclaimlock);
   for(int i=0; i<NBUF; i++){  // TODO: could do a few extra rounds in case of pathological scheduling
     b = &bcache.buf[i];
     old_blockno = b->blockno;
@@ -90,7 +89,6 @@ bget(uint dev, uint blockno)
       if ((old_blockno % 13) != (blockno % 13)) {
         release(&bcache.blocklocks[old_blockno % 13]);
       }
-      release(&bcache.reclaimlock);
       release(&bcache.blocklocks[blockno % 13]);
       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
       return b;
@@ -99,7 +97,6 @@ bget(uint dev, uint blockno)
       release(&bcache.blocklocks[old_blockno % 13]);
     }
   }
-  release(&bcache.reclaimlock);
   release(&bcache.blocklocks[blockno % 13]);
   panic("bget: no buffers");
 }
