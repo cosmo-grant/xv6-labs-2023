@@ -71,24 +71,33 @@ bget(uint dev, uint blockno)
     }
   }
 
+  // Deadlock:
+  //   A has blocklock 0, and wants reclaimlock.
+  //   B has blocklock 1 and reclaimlock, wants blocklock 0.
   acquire(&bcache.reclaimlock);
   for(int i=0; i<NBUF; i++){  // TODO: could do a few extra rounds in case of pathological scheduling
     b = &bcache.buf[i];
     old_blockno = b->blockno;
-    acquire(&bcache.blocklocks[old_blockno % 13]);
+    if ((old_blockno % 13) != (blockno % 13)) {
+      acquire(&bcache.blocklocks[old_blockno % 13]);
+    }
     if (b->blockno == old_blockno && b->refcnt == 0) {
       // RACE: P1 is here, has reclaimlock and blocklock0, preparing to grab this buffer for block0
       b->dev = dev;
       b->blockno = blockno;
       b->valid = 0;
       b->refcnt = 1;
-      release(&bcache.blocklocks[old_blockno % 13]);
+      if ((old_blockno % 13) != (blockno % 13)) {
+        release(&bcache.blocklocks[old_blockno % 13]);
+      }
       release(&bcache.reclaimlock);
       release(&bcache.blocklocks[blockno % 13]);
       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
       return b;
     }
-    release(&bcache.blocklocks[old_blockno % 13]);
+    if ((old_blockno % 13) != (blockno % 13)) {
+      release(&bcache.blocklocks[old_blockno % 13]);
+    }
   }
   release(&bcache.reclaimlock);
   release(&bcache.blocklocks[blockno % 13]);
