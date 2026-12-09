@@ -26,7 +26,7 @@
 #define NUM_BUCKETS 13
 
 struct {
-  // struct spinlock lock;
+  struct spinlock lock;
   struct buf buf[NBUF];
 
   // Linked list of all buffers, through prev/next.
@@ -46,7 +46,7 @@ struct {
 void
 binit(void)
 {
-  // initlock(&bcache.lock, "bcache");
+  initlock(&bcache.lock, "bcache");
   for(int i=0;i<NUM_BUCKETS;i++){
     initlock(&bcache.locks[i], "bcache.bucket");
   }
@@ -85,15 +85,15 @@ bget(uint dev, uint blockno)
   // Is the block already cached?
   for(int i=0; i<NBUF; i++){
     b = &bcache.buf[i];
-    acquire(&bcache.locks[i]);
+    acquire(&bcache.locks[i % 13]);
     if(b->dev == dev && b->blockno == blockno){
       b->refcnt++;
-      release(&bcache.locks[i]);
+      release(&bcache.locks[i % 13]);
       // release(&bcache.locks[blockno % 13]);
       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
       return b;
     }
-    release(&bcache.locks[i]);
+    release(&bcache.locks[i % 13]);
   }
 
   // Not cached.
@@ -109,21 +109,24 @@ bget(uint dev, uint blockno)
   //     return b;
   //   }
 
+  acquire(&bcache.lock);
   for(int i=0; i<NBUF; i++){
     b = &bcache.buf[i];
-    acquire(&bcache.locks[i]);
+    acquire(&bcache.locks[i % 13]);
     if(b->refcnt == 0) {
       b->dev = dev;
       b->blockno = blockno;
       b->valid = 0;
       b->refcnt = 1;
-      release(&bcache.locks[i]);
+      release(&bcache.locks[i % 13]);
+      release(&bcache.lock);
       // release(&bcache.locks[blockno % 13]);
       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
       return b;
     }
-    release(&bcache.locks[i]);
+    release(&bcache.locks[i % 13]);
   }
+  release(&bcache.lock);
   panic("bget: no buffers");
 }
 
@@ -160,7 +163,7 @@ brelse(struct buf *b)
 
   releasesleep(&b->lock);
 
-  int offset = (b - bcache.buf) / sizeof(bcache.buf[0]);
+  int offset = (b - bcache.buf);
   acquire(&bcache.locks[offset % 13]);
   b->refcnt--;
   // if (b->refcnt == 0) {
@@ -179,7 +182,7 @@ brelse(struct buf *b)
 
 void
 bpin(struct buf *b) {
-  int offset = (b - bcache.buf) / sizeof(bcache.buf[0]);
+  int offset = (b - bcache.buf);
   // acquire(&bcache.lock);
   acquire(&bcache.locks[offset % 13]);
   b->refcnt++;
@@ -189,7 +192,7 @@ bpin(struct buf *b) {
 
 void
 bunpin(struct buf *b) {
-  int offset = (b - bcache.buf) / sizeof(bcache.buf[0]);
+  int offset = (b - bcache.buf);
   // acquire(&bcache.lock);
   acquire(&bcache.locks[offset % 13]);
   b->refcnt--;
