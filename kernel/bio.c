@@ -72,11 +72,25 @@ bget(uint dev, uint blockno)
   }
 
   release(&bcache.blocklocks[blockno % 13]);
-  // Deadlock:
-  //   A has blocklock 0, and wants reclaimlock.
-  //   B has blocklock 1 and reclaimlock, wants blocklock 0.
+
+  // Maybe a rival process has messed with the cache meanwhile!
+
   acquire(&bcache.reclaimlock);
   acquire(&bcache.blocklocks[blockno % 13]);
+
+  // Rescanning in case the cache has changed meanwhile, but this time with a global lock!
+  for(int i=0; i<NBUF; i++){
+    b = &bcache.buf[i];
+    if(b->dev == dev && b->blockno == blockno){
+      // RACE: P2 is here, has blocklock1, preparing to claim b for block1
+      b->refcnt++;
+      release(&bcache.blocklocks[blockno % 13]);
+      release(&bcache.reclaimlock);
+      acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
+      return b;
+    }
+  }
+
   for(int i=0; i<NBUF; i++){  // TODO: could do a few extra rounds in case of pathological scheduling
     b = &bcache.buf[i];
     old_blockno = b->blockno;
