@@ -71,8 +71,6 @@ bget(uint dev, uint blockno)
     }
   }
 
-  release(&bcache.blocklocks[blockno % 13]);
-
   // Deadlock:
   //   A has blocklock 0, and wants reclaimlock.
   //   B has blocklock 1 and reclaimlock, wants blocklock 0.
@@ -93,7 +91,7 @@ bget(uint dev, uint blockno)
         release(&bcache.blocklocks[old_blockno % 13]);
       }
       release(&bcache.reclaimlock);
-      // release(&bcache.blocklocks[blockno % 13]);
+      release(&bcache.blocklocks[blockno % 13]);
       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
       return b;
     }
@@ -102,7 +100,7 @@ bget(uint dev, uint blockno)
     }
   }
   release(&bcache.reclaimlock);
-  // release(&bcache.blocklocks[blockno % 13]);
+  release(&bcache.blocklocks[blockno % 13]);
   panic("bget: no buffers");
 }
 
