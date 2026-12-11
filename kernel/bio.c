@@ -50,20 +50,21 @@ binit(void)
 // If not found, allocate a buffer.
 // In either case, return locked buffer.
 // Key invariant: at most one cached buffer per disk sector.
+// Pattern: lock-free check, then locked re-check + mutate.
+// Low contention, because we only lock when the lock-free check looks good.
+// Safe, because we re-check and mutate under a lock.
 static struct buf*
 bget(uint dev, uint blockno)
 {
   struct buf *b;
 
   // Is the block already cached?
-  // RACE: buffer b has refcount 0 for blockno 1
   for(int i=0; i<NBUF; i++){
     b = &bcache.buf[i];
-    if(b->dev == dev && b->blockno == blockno){
-      // RACE: P2 is here, has blocklock1, preparing to claim b for block1
-      acquire(&bcache.bufferlocks[i]);
-      if(b->dev == dev && b->blockno == blockno){
-        b->refcnt++;
+    if(b->dev == dev && b->blockno == blockno){ // speculative read
+      acquire(&bcache.bufferlocks[i]); // looks good, so acquire a lock...
+      if(b->dev == dev && b->blockno == blockno){  // ...and re-read safely
+        b->refcnt++;  // safe, because check + mutate is under lock
         release(&bcache.bufferlocks[i]);
         acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
         return b;
@@ -72,17 +73,17 @@ bget(uint dev, uint blockno)
     }
   }
 
-  // Maybe a rival process has messed with the cache meanwhile!
+  // No locks held, so any rival process might fiddle with the bcache now.
 
+  // Evict, maybe
   acquire(&bcache.reclaimlock);
 
   // Rescanning in case the cache has changed meanwhile, but this time with a global lock!
   for(int i=0; i<NBUF; i++){
     b = &bcache.buf[i];
-    if(b->dev == dev && b->blockno == blockno){
-      // RACE: P2 is here, has blocklock1, preparing to claim b for block1
+    if(b->dev == dev && b->blockno == blockno){  // this state can't change under our feet
       acquire(&bcache.bufferlocks[i]);
-      b->refcnt++;
+      b->refcnt++;  // check loop increments refcnt too, so need the buffer lock
       release(&bcache.bufferlocks[i]);
       release(&bcache.reclaimlock);
       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
@@ -94,7 +95,6 @@ bget(uint dev, uint blockno)
     b = &bcache.buf[i];
     acquire(&bcache.bufferlocks[i]);
     if (b->refcnt == 0) {
-      // RACE: P1 is here, has reclaimlock and blocklock0, preparing to grab this buffer for block0
       b->dev = dev;
       b->blockno = blockno;
       b->valid = 0;
