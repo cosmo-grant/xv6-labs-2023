@@ -159,16 +159,20 @@ brelse(struct buf *b)
 
 void
 bpin(struct buf *b) {
+  acquire(&bcache.reclaimlock);
   acquire(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
   b->refcnt++;
   release(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
+  release(&bcache.reclaimlock);
 }
 
 void
 bunpin(struct buf *b) {
+  acquire(&bcache.reclaimlock);
   acquire(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
   b->refcnt--;
   release(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
+  release(&bcache.reclaimlock);
 }
 
 
