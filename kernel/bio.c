@@ -159,9 +159,9 @@ brelse(struct buf *b)
   if(!holdingsleep(&b->lock))
     panic("brelse");
 
+  acquire(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
   releasesleep(&b->lock);
 
-  acquire(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
   b->refcnt--;
   release(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
 }
