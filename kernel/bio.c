@@ -56,15 +56,6 @@ bget(uint dev, uint blockno)
   struct buf *b;
   int old_blockno;
 
-  for(int i=0; i<NBUF; i++){
-    for(int j=0; j<NBUF; j++){
-      if (i != j && bcache.buf[i].blockno == bcache.buf[j].blockno && bcache.buf[i].blockno != 0){
-        printf("Buffers %d %d have same block number %d\n", i, j, bcache.buf[i].blockno);
-        panic("bget");
-      }
-    }
-  }
-
   acquire(&bcache.blocklocks[blockno % 13]);
 
   // Is the block already cached?
