@@ -46,88 +46,107 @@ binit(void)
 
 }
 
+static struct buf*
+bget(uint dev, uint blockno)
+{
+  if(dev != 1){
+    panic("bget");
+  }
+  acquiresleep(&bcache.buf[blockno].lock);
+  bcache.buf[blockno].blockno = blockno;
+  bcache.buf[blockno].dev = dev;
+  bcache.buf[blockno].refcnt++;
+  return &bcache.buf[blockno];
+}
+
+void
+brelse(struct buf *b)
+{
+  b->refcnt--;
+  releasesleep(&b->lock);
+}
 // Look through buffer cache for block on device dev.
 // If not found, allocate a buffer.
 // In either case, return locked buffer.
 // Key invariant: at most one cached buffer per disk sector.
-static struct buf*
-bget(uint dev, uint blockno)
-{
-  struct buf *b;
-  int old_blockno;
-
-  for(int i=0; i<NBUF; i++){
-    for(int j=0; j<NBUF; j++){
-      if (i != j && bcache.buf[i].blockno == bcache.buf[j].blockno && bcache.buf[i].blockno != 0){
-        printf("Buffers %d %d have same block number %d\n", i, j, bcache.buf[i].blockno);
-        panic("bget");
-      }
-    }
-  }
-
-  acquire(&bcache.blocklocks[blockno % 13]);
-
-  // Is the block already cached?
-  // RACE: buffer b has refcount 0 for blockno 1
-  for(int i=0; i<NBUF; i++){
-    b = &bcache.buf[i];
-    if(b->dev == dev && b->blockno == blockno){
-      // RACE: P2 is here, has blocklock1, preparing to claim b for block1
-      b->refcnt++;
-      release(&bcache.blocklocks[blockno % 13]);
-      acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
-      return b;
-    }
-  }
-
-  release(&bcache.blocklocks[blockno % 13]);
-
-  // Maybe a rival process has messed with the cache meanwhile!
-
-  acquire(&bcache.reclaimlock);
-  acquire(&bcache.blocklocks[blockno % 13]);
-
-  // Rescanning in case the cache has changed meanwhile, but this time with a global lock!
-  for(int i=0; i<NBUF; i++){
-    b = &bcache.buf[i];
-    if(b->dev == dev && b->blockno == blockno){
-      // RACE: P2 is here, has blocklock1, preparing to claim b for block1
-      b->refcnt++;
-      release(&bcache.blocklocks[blockno % 13]);
-      release(&bcache.reclaimlock);
-      acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
-      return b;
-    }
-  }
-
-  for(int i=0; i<NBUF; i++){  // TODO: could do a few extra rounds in case of pathological scheduling
-    b = &bcache.buf[i];
-    old_blockno = b->blockno;
-    if ((old_blockno % 13) != (blockno % 13)) {
-      acquire(&bcache.blocklocks[old_blockno % 13]);
-    }
-    if (b->blockno == old_blockno && b->refcnt == 0) {
-      // RACE: P1 is here, has reclaimlock and blocklock0, preparing to grab this buffer for block0
-      b->dev = dev;
-      b->blockno = blockno;
-      b->valid = 0;
-      b->refcnt = 1;
-      if ((old_blockno % 13) != (blockno % 13)) {
-        release(&bcache.blocklocks[old_blockno % 13]);
-      }
-      release(&bcache.blocklocks[blockno % 13]);
-      release(&bcache.reclaimlock);
-      acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
-      return b;
-    }
-    if ((old_blockno % 13) != (blockno % 13)) {
-      release(&bcache.blocklocks[old_blockno % 13]);
-    }
-  }
-  release(&bcache.blocklocks[blockno % 13]);
-  release(&bcache.reclaimlock);
-  panic("bget: no buffers");
-}
+// static struct buf*
+// bget_(uint dev, uint blockno)
+// {
+//   struct buf *b;
+//   int old_blockno;
+//
+//   for(int i=0; i<NBUF; i++){
+//     for(int j=0; j<NBUF; j++){
+//       if (i != j && bcache.buf[i].blockno == bcache.buf[j].blockno && bcache.buf[i].blockno != 0){
+//         printf("Buffers %d %d have same block number %d\n", i, j, bcache.buf[i].blockno);
+//         panic("bget");
+//       }
+//     }
+//   }
+//
+//   acquire(&bcache.blocklocks[blockno % 13]);
+//
+//   // Is the block already cached?
+//   // RACE: buffer b has refcount 0 for blockno 1
+//   for(int i=0; i<NBUF; i++){
+//     b = &bcache.buf[i];
+//     if(b->dev == dev && b->blockno == blockno){
+//       // RACE: P2 is here, has blocklock1, preparing to claim b for block1
+//       b->refcnt++;
+//       release(&bcache.blocklocks[blockno % 13]);
+//       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
+//       return b;
+//     }
+//   }
+//
+//   release(&bcache.blocklocks[blockno % 13]);
+//
+//   // Maybe a rival process has messed with the cache meanwhile!
+//
+//   acquire(&bcache.reclaimlock);
+//   acquire(&bcache.blocklocks[blockno % 13]);
+//
+//   // Rescanning in case the cache has changed meanwhile, but this time with a global lock!
+//   for(int i=0; i<NBUF; i++){
+//     b = &bcache.buf[i];
+//     if(b->dev == dev && b->blockno == blockno){
+//       // RACE: P2 is here, has blocklock1, preparing to claim b for block1
+//       b->refcnt++;
+//       release(&bcache.blocklocks[blockno % 13]);
+//       release(&bcache.reclaimlock);
+//       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
+//       return b;
+//     }
+//   }
+//
+//   for(int i=0; i<NBUF; i++){  // TODO: could do a few extra rounds in case of pathological scheduling
+//     b = &bcache.buf[i];
+//     old_blockno = b->blockno;
+//     if ((old_blockno % 13) != (blockno % 13)) {
+//       acquire(&bcache.blocklocks[old_blockno % 13]);
+//     }
+//     if (b->blockno == old_blockno && b->refcnt == 0) {
+//       // RACE: P1 is here, has reclaimlock and blocklock0, preparing to grab this buffer for block0
+//       b->dev = dev;
+//       b->blockno = blockno;
+//       b->valid = 0;
+//       b->refcnt = 1;
+//       if ((old_blockno % 13) != (blockno % 13)) {
+//         release(&bcache.blocklocks[old_blockno % 13]);
+//       }
+//       release(&bcache.blocklocks[blockno % 13]);
+//       release(&bcache.reclaimlock);
+//       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
+//       return b;
+//     }
+//     if ((old_blockno % 13) != (blockno % 13)) {
+//       release(&bcache.blocklocks[old_blockno % 13]);
+//     }
+//   }
+//   release(&bcache.blocklocks[blockno % 13]);
+//   release(&bcache.reclaimlock);
+//   panic("bget: no buffers");
+// }
 
 // Return a locked buf with the contents of the indicated block.
 struct buf*
@@ -153,18 +172,18 @@ bwrite(struct buf *b)
 }
 
 // Release a locked buffer.
-void
-brelse(struct buf *b)
-{
-  if(!holdingsleep(&b->lock))
-    panic("brelse");
-
-  releasesleep(&b->lock);
-
-  acquire(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
-  b->refcnt--;
-  release(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
-}
+// void
+// brelse_(struct buf *b)
+// {
+//   if(!holdingsleep(&b->lock))
+//     panic("brelse");
+//
+//   releasesleep(&b->lock);
+//
+//   acquire(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
+//   b->refcnt--;
+//   release(&bcache.blocklocks[b->blockno % NUM_BUCKETS]);
+// }
 
 void
 bpin(struct buf *b) {
