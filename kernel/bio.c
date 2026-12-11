@@ -106,8 +106,8 @@ bget(uint dev, uint blockno)
       if ((old_blockno % 13) != (blockno % 13)) {
         release(&bcache.blocklocks[old_blockno % 13]);
       }
-      release(&bcache.reclaimlock);
       release(&bcache.blocklocks[blockno % 13]);
+      release(&bcache.reclaimlock);
       acquiresleep(&b->lock);  // protects reads/writes of block's buffered content
       return b;
     }
@@ -115,8 +115,8 @@ bget(uint dev, uint blockno)
       release(&bcache.blocklocks[old_blockno % 13]);
     }
   }
-  release(&bcache.reclaimlock);
   release(&bcache.blocklocks[blockno % 13]);
+  release(&bcache.reclaimlock);
   panic("bget: no buffers");
 }
 
