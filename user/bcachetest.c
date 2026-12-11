@@ -97,7 +97,6 @@ test0()
   file[1] = '\0';
 
   printf("start test0\n");
-  // create 1/F 2/F 3/F files, each 10K
   for(int i = 0; i < NCHILD; i++){
     dir[0] = '0' + i;
     mkdir(dir);
@@ -112,11 +111,7 @@ test0()
       exit(1);
     }
   }
-
-  // create 3 children, which read 1/F 2/F 3/F concurrently
-  // How much contention is there?
-  // Hopefully not adding much to whatever we needed for setup.
-  m = ntas(1);
+  m = ntas(0);
   for(int i = 0; i < NCHILD; i++){
     dir[0] = '0' + i;
     int pid = fork();
@@ -141,7 +136,6 @@ test0()
   }
   printf("test0 results:\n");
   n = ntas(1);
-  printf("n-m: %d\n", n-m);
   if (n-m < 500)
     printf("test0: OK\n");
   else
